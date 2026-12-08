@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="Mock-up made for a video. Not affiliated with Stack Overflow or Stack Exchange.">
+<title>Stack Overflow</title>
+<link rel="stylesheet" href="assets/css/site.css">
+<script src="assets/js/icons.js"></script>
+<script src="data/questions.js"></script>
+<script src="assets/js/layout.js"></script>
+</head>
+<body>
+<script>document.write(SO.topbar());</script>
+<div class="container">
+  <script>document.write(SO.leftNav('questions'));</script>
+  <div id="content" style="display:block">
+    <div class="q-header" id="q-header"></div>
+    <div style="display:flex;gap:24px;align-items:flex-start">
+      <div id="mainbar"></div>
+      <div id="sidebar"><script>document.write(SO.rightSidebar());</script></div>
+    </div>
+  </div>
+</div>
+<script>document.write(SO.footer());</script>
+<div class="posted-toast" id="toast">Your answer has been posted.</div>
+
+<script>
+(function () {
+  const D = SO_DATA, { icon, esc, fmt, avatar } = SO;
+  const id = Number(new URLSearchParams(location.search).get('id'));
+  const qs = SO.allQuestions().filter((q) => !q.ad);
+  const q = qs.find((x) => x.id === id) || qs[0];
+  const isMine = SO.userQuestions().some((x) => x.id === q.id);
+  document.title = `${q.title}${q.closed ? ' - Stack Overflow' : ' - Stack Overflow'}`;
+
+  document.getElementById('q-header').innerHTML = `
+<div class="headline">
+  <h1><a href="question.html?id=${q.id}">${esc(q.title)}${q.closed ? ' [closed]' : ''}</a></h1>
+  <a class="s-btn s-btn__primary s-btn__lg" href="ask.html">Ask Question</a>
+</div>
+<div class="meta">
+  <span>Asked <b title="${esc(q.askedAbs)}">today</b></span>
+  <span>Modified <b>today</b></span>
+  <span>Viewed <b>${fmt(q.views)} ${q.views === 1 ? "time" : "times"}</b></span>
+</div>`;
+
+  function voting(score, opts = {}) {
+    return `
+<div class="js-voting" data-score="${score}">
+  <button class="vote-btn" data-vote="up" title="This question shows research effort; it is useful and clear">${icon('VoteUp')}</button>
+  <div class="vote-count">${score}</div>
+  <button class="vote-btn" data-vote="down" title="This question does not show any research effort; it is unclear or not useful">${icon('VoteDown')}</button>
+  ${opts.accepted ? `<div class="accepted-mark" title="Accepted answer">${icon('Check')}</div>` : ''}
+  <button class="vote-extra" data-bookmark title="Save this post">${icon('Bookmark')}</button>
+  <button class="vote-extra" title="Show activity on this post">${icon('Clock')}</button>
+</div>`;
+  }
+
+  function signature(user, verb, time, owner) {
+    return `
+<div class="user-info ${owner ? 'owner' : ''}">
+  <div class="action-time">${verb} ${esc(time)}</div>
+  <div class="row">
+    <a href="#">${avatar(user.avatar, 32)}</a>
+    <div class="details">
+      <a href="#">${esc(user.name)}</a><br>
+      <span class="rep">${fmt(user.rep)}</span>
+    </div>
+  </div>
+</div>`;
+  }
+
+  function comments(list) {
+    return `
+<div class="comments">
+  ${(list || []).map((c) => `
+  <div class="comment">
+    <div class="score">${c.score || ''}</div>
+    <div class="text">${c.text} – <a class="user" href="#">${esc(c.user)}</a> <span class="when">${esc(c.time)}</span></div>
+  </div>`).join('')}
+</div>
+<div class="add-comment"><a href="#" data-add-comment>Add a comment</a></div>
+<div class="comment-box"><textarea placeholder="Use comments to ask for more information or suggest improvements."></textarea><button class="s-btn s-btn__primary" data-post-comment>Add comment</button></div>`;
+  }
+
+  const menu = `<div class="post-menu"><a href="#">Share</a><a href="#">Improve this question</a><a href="#">Follow</a></div>`;
+  const answerMenu = `<div class="post-menu"><a href="#">Share</a><a href="#">Improve this answer</a><a href="#">Follow</a></div>`;
+
+  function answerHtml(a) {
+    return `
+<div class="answer">
+  <div class="post-layout">
+    <div class="votecell">${voting(a.votes, { accepted: a.accepted })}</div>
+    <div class="postcell">
+      <div class="s-prose">${a.body}</div>
+      <div class="post-signature" style="margin-top:16px">${answerMenu}${signature(a.user, 'answered', a.time, false)}</div>
+      ${comments(a.comments)}
+    </div>
+  </div>
+</div>`;
+  }
+
+  const answers = [...q.answerList].sort((a, b) => (b.accepted - a.accepted) || (b.votes - a.votes));
+  const closedNotice = q.closed ? `
+<div class="closed-notice">
+  <b>Closed.</b> This question is <a href="#">opinion-based</a>. It is not currently accepting answers.
+  <p style="margin:8px 0 0">Want to improve this question? Update the question so it can be answered with facts and citations by <a href="#">editing this post</a>.</p>
+  <p style="margin:6px 0 0;color:#636b74">Closed ${esc(q.asked)}.</p>
+</div>` : '';
+
+  document.getElementById('mainbar').innerHTML = `
+${q.closed ? closedNotice : ''}
+${q.bounty ? `<div class="bounty-notice"><div><b>This question has an open bounty worth +${q.bounty} reputation from ${esc(q.user.name)}</b> ending in 7 days.<br>This question has not received enough attention.</div><span class="bounty-pill">+${q.bounty}</span></div>` : ''}
+<div class="post-layout">
+  <div class="votecell">${voting(q.votes)}</div>
+  <div class="postcell">
+    <div class="s-prose">${q.body}</div>
+    <div class="post-tags">
+      ${q.type ? `<a class="s-tag is-type" href="#">${icon('HelpFill')}${esc(q.type)}</a>` : ''}
+      ${q.tags.map((t) => `<a class="s-tag" href="index.html?q=${encodeURIComponent('[' + t + ']')}">${esc(t)}</a>`).join('')}
+    </div>
+    <div class="post-signature">${menu}${signature(q.user, 'asked', q.asked, true)}</div>
+    ${comments(q.comments)}
+  </div>
+</div>
+<div id="answers">
+  <div class="answers-header" ${answers.length ? '' : 'style="display:none"'}>
+    <h2 id="answer-count">${answers.length} ${answers.length === 1 ? 'Answer' : 'Answers'}</h2>
+    <div class="sort">Sorted by: <select><option>Highest score (default)</option><option>Trending (recent votes count more)</option><option>Date modified (newest first)</option><option>Date created (oldest first)</option></select></div>
+  </div>
+  <div id="answer-list">${answers.map(answerHtml).join('')}</div>
+</div>
+${q.closed ? '' : `
+<div class="your-answer">
+  <h2>Your Answer</h2>
+  <div class="editor">
+    <div class="toolbar">
+      <span title="Bold"><b>B</b></span><span title="Italic"><i>I</i></span><span title="Link">${icon('Link')}</span>
+      <span title="Code">${icon('Code')}</span><span title="Image">${icon('Image')}</span>
+      <span title="Bulleted list">${icon('List')}</span><span title="Numbered list">${icon('ListOrdered')}</span>
+    </div>
+    <textarea id="answer-text"></textarea>
+  </div>
+  <div class="actions"><button class="s-btn s-btn__primary s-btn__lg" id="post-answer">Post Your Answer</button>${isMine ? '<button class="s-btn s-btn__lg s-btn__danger-outline" id="delete-question">Delete question</button>' : ''}</div>
+  <p style="color:#636b74;font-size:13px">By clicking “Post Your Answer”, you agree to our <a href="#">terms of service</a> and acknowledge you have read our <a href="#">privacy policy</a>.</p>
+</div>`}
+<p style="font-size:17px;margin:32px 0 48px">Start asking to get answers</p>`;
+
+  /* Syntax colouring; untagged blocks follow the question's tags. */
+  const tagLang = q.tags.includes('python') || q.tags.includes('pandas') || q.tags.includes('fastapi') ? 'python'
+    : q.tags.some((t) => /^(javascript|reactjs|node\.js|typescript|react-hooks)$/.test(t)) ? 'javascript' : null;
+  SO.highlight(document.getElementById('mainbar'), tagLang);
+
+  /* Voting, bookmarks, comments, posting an answer. */
+  document.getElementById('mainbar').addEventListener('click', (e) => {
+    const vb = e.target.closest('[data-vote]');
+    if (vb) {
+      const box = vb.closest('.js-voting');
+      const base = Number(box.dataset.score);
+      const up = box.querySelector('[data-vote="up"]'), down = box.querySelector('[data-vote="down"]');
+      const turningOn = !vb.classList.contains('is-on');
+      up.classList.remove('is-on'); down.classList.remove('is-on');
+      if (turningOn) vb.classList.add('is-on');
+      const delta = up.classList.contains('is-on') ? 1 : down.classList.contains('is-on') ? -1 : 0;
+      box.querySelector('.vote-count').textContent = base + delta;
+      return;
+    }
+    const bm = e.target.closest('[data-bookmark]');
+    if (bm) {
+      bm.classList.toggle('is-on');
+      bm.innerHTML = icon(bm.classList.contains('is-on') ? 'BookmarkFill' : 'Bookmark');
+      return;
+    }
+    const ac = e.target.closest('[data-add-comment]');
+    if (ac) {
+      e.preventDefault();
+      const box = ac.parentElement.nextElementSibling;
+      box.style.display = 'flex';
+      ac.parentElement.style.display = 'none';
+      box.querySelector('textarea').focus();
+      return;
+    }
+    const pc = e.target.closest('[data-post-comment]');
+    if (pc) {
+      const box = pc.parentElement;
+      const text = box.querySelector('textarea').value.trim();
+      if (!text) return;
+      const list = box.previousElementSibling.previousElementSibling;
+      list.insertAdjacentHTML('beforeend', `<div class="comment"><div class="score"></div><div class="text">${esc(text)} – <a class="user" href="#">you</a> <span class="when">just now</span></div></div>`);
+      box.querySelector('textarea').value = '';
+      box.style.display = 'none';
+      box.previousElementSibling.style.display = 'block';
+      return;
+    }
+    if (e.target.closest('#delete-question')) {
+      SO.deleteQuestion(q.id);
+      location.href = 'index.html';
+      return;
+    }
+    if (e.target.closest('#post-answer')) {
+      const ta = document.getElementById('answer-text');
+      const text = ta.value.trim();
+      if (!text) { ta.focus(); return; }
+      const html = text.split(/\n{2,}/).map((p) =>
+        p.startsWith('    ') || p.startsWith('```')
+          ? `<pre><code>${esc(p.replace(/^```\w*\n?|```$/g, '').replace(/^ {4}/gm, ''))}</code></pre>`
+          : `<p>${esc(p).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\n/g, '<br>')}</p>`).join('');
+      answers.push({ votes: 0, accepted: false, user: { name: 'you', rep: 1, avatar: 'you' }, time: 'just now', body: html });
+      document.getElementById('answer-list').insertAdjacentHTML('beforeend', answerHtml(answers[answers.length - 1]));
+      const hdr = document.querySelector('.answers-header');
+      hdr.style.display = '';
+      document.getElementById('answer-count').textContent = `${answers.length} ${answers.length === 1 ? 'Answer' : 'Answers'}`;
+      ta.value = '';
+      const toast = document.getElementById('toast');
+      toast.style.display = 'block';
+      setTimeout(() => { toast.style.display = 'none'; }, 2000);
+      document.getElementById('answer-list').lastElementChild.scrollIntoView({ block: 'center' });
+    }
+  });
+
+  SO.wire();
+})();
+</script>
+</body>
+</html>

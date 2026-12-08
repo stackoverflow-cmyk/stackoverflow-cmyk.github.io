@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="Mock-up made for a video. Not affiliated with Stack Overflow or Stack Exchange.">
+<title>Ask a public question - Stack Overflow</title>
+<link rel="stylesheet" href="assets/css/site.css">
+<script src="assets/js/icons.js"></script>
+<script src="data/questions.js"></script>
+<script src="data/snippets.js"></script>
+<script src="assets/js/layout.js"></script>
+</head>
+<body class="ask-page">
+<script>document.write(SO.topbar());</script>
+<div class="ask-container">
+  <h1 class="ask-title">Ask a public question</h1>
+
+  <div class="ask-guide">
+    <h2>Ask from a link or text</h2>
+    <p>Paste a link to any web page (an article, a blog post, a forum thread or a Stack Overflow question) or paste the text itself. It becomes a new question here with a made-up title. Images from linked pages are left out.</p>
+  </div>
+
+  <form id="ask-form" autocomplete="off" novalidate>
+    <div class="ask-card">
+      <label for="link">Link or text</label>
+      <p class="hint">A single link fetches that page's main text. Anything else is used as the question body as-is; leave a blank line between paragraphs.</p>
+      <textarea class="ask-input ask-textarea" id="link" name="link" placeholder="https://… or paste text here"></textarea>
+      <p class="ask-error" id="link-error"></p>
+    </div>
+
+    <div class="ask-card">
+      <label>Bounty</label>
+      <p class="hint">Draw attention to your question. The bounty is paid out to the best answer.</p>
+      <div class="bounty-pill">+<span id="bounty-amount"></span> reputation</div>
+    </div>
+
+    <div class="ask-actions">
+      <button class="s-btn s-btn__primary s-btn__lg" type="submit" id="post-btn">Post your question</button>
+      <a class="s-btn s-btn__link-danger" href="index.html">Discard draft</a>
+    </div>
+  </form>
+</div>
+<script>document.write(SO.footer());</script>
+
+<script>
+(function () {
+  const D = SO_DATA;
+  const form = document.getElementById('ask-form');
+  const input = document.getElementById('link');
+  const err = document.getElementById('link-error');
+  const btn = document.getElementById('post-btn');
+  document.getElementById('bounty-amount').textContent = D.askBounty;
+
+  function absNow() {
+    const d = new Date();
+    const mon = d.toLocaleString('en-US', { month: 'short' });
+    const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    return `${mon} ${d.getDate()}, ${d.getFullYear()} at ${time}`;
+  }
+
+  function showError(msg) {
+    err.textContent = msg;
+    err.style.display = msg ? 'block' : 'none';
+    input.classList.toggle('has-error', !!msg);
+  }
+
+  /* Stack Exchange question links go through the public API (the sites block scrapers). */
+  function seQuestion(url) {
+    const m = url.pathname.match(/^\/(?:questions|q)\/(\d+)/);
+    const se = /(^|\.)(stackoverflow|stackexchange|superuser|serverfault|askubuntu|mathoverflow)\.(com|net)$/.test(url.hostname);
+    return m && se ? { site: url.hostname.replace(/^www\./, ''), id: m[1] } : null;
+  }
+
+  /* Drop tracking junk so the saved source link is tidy. */
+  function tidyUrl(url) {
+    const u = new URL(url.href);
+    [...u.searchParams.keys()].forEach((k) => {
+      if (/^(utm_|fbclid|gclid|mc_|ref$|r$|s$|igshid)/i.test(k)) u.searchParams.delete(k);
+    });
+    return u;
+  }
+
+  function decode(html) {
+    const t = document.createElement('textarea');
+    t.innerHTML = html;
+    return t.value;
+  }
+
+  /* Keep text formatting, drop images, widgets and anything unsafe. */
+  const KEEP = new Set(['P','PRE','CODE','A','EM','STRONG','B','I','UL','OL','LI','BLOCKQUOTE','H1','H2','H3','H4','H5','H6','BR','HR','KBD','SUP','SUB','DEL','S','TABLE','THEAD','TBODY','TR','TH','TD']);
+  const DROP = 'img,picture,svg,video,audio,iframe,object,embed,script,style,noscript,figure,figcaption,source,canvas,' +
+    'nav,header,footer,aside,form,button,input,select,textarea,dialog,' +
+    '.subscription-widget-wrap,.subscribe-widget,.subscription-widget,.button-wrapper,.share-dialog,.post-footer,.paywall,.footnote-anchor';
+  function cleanNode(root, baseUrl, title) {
+    root.querySelectorAll(DROP).forEach((n) => n.remove());
+    root.querySelectorAll('a[href]').forEach((a) => {
+      try { a.setAttribute('href', new URL(a.getAttribute('href'), baseUrl).href); } catch (e) { a.removeAttribute('href'); }
+    });
+    [...root.querySelectorAll('*')].reverse().forEach((el) => {
+      if (!KEEP.has(el.tagName)) { el.replaceWith(...el.childNodes); return; }
+      const href = el.tagName === 'A' ? el.getAttribute('href') : null;
+      [...el.attributes].forEach((a) => el.removeAttribute(a.name));
+      if (href && /^https?:/i.test(href)) el.setAttribute('href', href);
+      /* links and paragraphs that only held an image are now empty */
+      if (/^(A|P|LI|BLOCKQUOTE|H\d|EM|STRONG|B|I)$/.test(el.tagName) && !el.textContent.trim()) el.remove();
+      /* the page title repeated inside the article */
+      else if (/^H[12]$/.test(el.tagName) && el.textContent.trim() === title) el.remove();
+    });
+    return root.innerHTML.replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  /* Find the element holding the page's main text. */
+  const CONTENT = ['.body.markup', '[itemprop="articleBody"]', '.post-content', '.entry-content', '.article-body',
+    '.article-content', '.post-body', '.story-body', 'article', 'main', '[role="main"]', '#content', '.content'];
+  function mainContent(doc) {
+    for (const sel of CONTENT) {
+      const el = doc.querySelector(sel);
+      if (el && el.textContent.trim().length > 200) return el;
+    }
+    /* Fallback: the block with the most paragraph text directly inside it. */
+    let best = doc.body, bestScore = 0;
+    doc.querySelectorAll('div, section, td').forEach((el) => {
+      let score = 0;
+      for (const c of el.children) if (c.tagName === 'P') score += c.textContent.length;
+      if (score > bestScore) { best = el; bestScore = score; }
+    });
+    return best;
+  }
+
+  function meta(doc, ...names) {
+    for (const n of names) {
+      const el = doc.querySelector(`meta[property="${n}"], meta[name="${n}"]`);
+      if (el && el.content.trim()) return el.content.trim();
+    }
+    return '';
+  }
+
+  function slug(t) {
+    return t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim().replace(/[^a-z0-9+#.]+/g, '-').replace(/^-|-$/g, '');
+  }
+
+  async function fromStackExchange(q) {
+    const api = `https://api.stackexchange.com/2.3/questions/${q.id}?site=${encodeURIComponent(q.site)}&filter=withbody`;
+    const data = await (await fetch(api)).json();
+    if (data.error_message) throw new Error(data.error_message);
+    const src = data.items && data.items[0];
+    if (!src) throw new Error('That question could not be found. It may have been deleted.');
+    const title = decode(src.title);
+    const doc = new DOMParser().parseFromString(`<div>${src.body}</div>`, 'text/html');
+    return { title, body: cleanNode(doc.body.firstElementChild, src.link, title), tags: src.tags || [] };
+  }
+
+  /* Where to download the page from, in order:
+     - server.py's /fetch, when the site is opened from it (or as a file, via localhost:8000)
+     - the public fetch services in SO_DATA.fetchProxies (used on GitHub Pages) */
+  function fetchRoutes(target) {
+    const routes = [];
+    const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+    if (location.protocol === 'file:') routes.push({ url: `http://localhost:8000/fetch?url=${encodeURIComponent(target)}`, local: true });
+    else if (local) routes.push({ url: `/fetch?url=${encodeURIComponent(target)}`, local: true });
+    for (const p of D.fetchProxies || []) {
+      routes.push({ url: p.url.replace('{url}', encodeURIComponent(target)).replace('{raw}', target), headers: p.headers || {} });
+    }
+    return routes;
+  }
+
+  async function download(target) {
+    let lastError = 'Could not load that page.';
+    for (const r of fetchRoutes(target)) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 25000);
+      try {
+        const res = await fetch(r.url, { headers: r.headers, signal: ctrl.signal });
+        const text = await res.text();
+        if (!res.ok) { lastError = r.local ? text : `The page couldn't be loaded (error ${res.status}).`; continue; }
+        if (!/<(p|div|article|body)[\s>]/i.test(text)) { lastError = 'That link didn\'t return a web page.'; continue; }
+        return { html: text, finalUrl: res.headers.get('X-Final-Url') || target };
+      } catch (e) {
+        if (r.local) lastError = 'Pages can only be fetched while server.py is running. Start it with "python3 server.py" and open http://localhost:8000/ask.html.';
+        else lastError = 'Could not reach that page. Check your internet connection, or paste the text instead.';
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    throw new Error(lastError);
+  }
+
+  async function fromPage(url) {
+    const { html: text, finalUrl } = await download(url.href);
+    const doc = new DOMParser().parseFromString(text, 'text/html');
+    const h1 = doc.querySelector('h1');
+    const title = (meta(doc, 'og:title', 'twitter:title') || (h1 && h1.textContent) || doc.title || url.hostname).replace(/\s+/g, ' ').trim();
+    const body = cleanNode(mainContent(doc), finalUrl, title);
+    const kw = doc.querySelectorAll('meta[property="article:tag"]').length
+      ? [...doc.querySelectorAll('meta[property="article:tag"]')].map((m) => m.content)
+      : meta(doc, 'keywords').split(',');
+    const tags = [...new Set(kw.map(slug).filter(Boolean))].slice(0, 5);
+    return { title, body, tags };
+  }
+
+  /* ---- Pepper the copied text with code, errors and other question furniture ---- */
+  function rng(seed) { /* mulberry32 */
+    return () => {
+      seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function strHash(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
+  function shuffle(arr, r) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+  /* `code` and **bold** in short notes */
+  function inlineMd(t) {
+    return SO.esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  }
+
+  function pepper(bodyHtml, pageTags, seed) {
+    const P = window.SO_PEPPER;
+    const r = rng(seed);
+    const lang = r() < 0.5 ? 'python' : 'javascript';
+    const L = P[lang];
+
+    const box = document.createElement('div');
+    box.innerHTML = bodyHtml;
+    const blocks = [...box.children];
+    const paras = blocks.filter((b) => b.tagName === 'P');
+
+    /* words from the page for {{p1}} {{p2}} {{word}} */
+    const words = (el) => (el ? el.textContent : '').replace(/["'`\\]/g, '').split(/\s+/).filter(Boolean);
+    const p1 = words(paras[0]).slice(0, 6).join(' ') || 'first block';
+    const p2 = words(paras[1]).slice(0, 6).join(' ') || 'second block';
+    const word = words(paras[0]).map((w) => w.replace(/[^\p{L}]/gu, '')).sort((a, b) => b.length - a.length)[0] || 'texto';
+    const fill = (t) => t.replace(/\{\{p1\}\}/g, p1).replace(/\{\{p2\}\}/g, p2).replace(/\{\{word\}\}/g, word);
+
+    const pre = (text, cls) => `<pre><code class="${cls}">${SO.esc(fill(text))}</code></pre>`;
+    const make = {
+      code: (x) => `<p>${inlineMd(x.intro)}</p>${pre(x.code, 'lang-' + lang)}`,
+      error: (x) => `<p>${inlineMd(x.intro)}</p>${pre(x.text, 'lang-none')}`,
+      output: (x) => `<p>${inlineMd(x.intro)}</p>${pre(x.text, 'lang-none')}`,
+      tried: (xs) => `<p><strong>What I've tried:</strong></p><ul>${xs.map((t) => `<li>${inlineMd(fill(t))}</li>`).join('')}</ul>`,
+      edit: (x) => `<p>${inlineMd(fill(x))}</p>`
+    };
+
+    /* how many extras: about one per two paragraphs, between 3 and 7 */
+    const k = Math.max(3, Math.min(7, Math.ceil(paras.length / 2)));
+    const codes = shuffle(L.code, r), errors = shuffle(L.errors, r), outputs = shuffle(L.output, r);
+    const plan = ['code', 'error', 'code'];
+    const optional = shuffle(['code', 'output', 'tried', 'code', 'error', 'output'], r);
+    while (plan.length < k - 1 && optional.length) plan.push(optional.shift());
+    const middle = [plan[0], ...shuffle(plan.slice(1), r)];
+    let ci = 0, ei = 0, oi = 0;
+    const extras = middle.map((kind) => {
+      if (kind === 'code') return make.code(codes[ci++ % codes.length]);
+      if (kind === 'error') return make.error(errors[ei++ % errors.length]);
+      if (kind === 'output') return make.output(outputs[oi++ % outputs.length]);
+      return make.tried(shuffle(L.tried, r).slice(0, 3));
+    });
+
+    /* spread them through the text, after paragraph boundaries */
+    const anchors = blocks.length ? blocks : [];
+    const n = anchors.length;
+    extras.forEach((html, i) => {
+      const at = n ? anchors[Math.min(n - 1, Math.max(0, Math.round(((i + 1) * n) / (extras.length + 1)) - 1))] : null;
+      const frag = document.createRange().createContextualFragment(html);
+      if (at) at.after(frag); else box.append(frag);
+    });
+    /* closing environment line and an occasional edit */
+    box.insertAdjacentHTML('beforeend', `<p>${inlineMd(L.env[Math.floor(r() * L.env.length)])}</p>`);
+    if (r() < 0.7) box.insertAdjacentHTML('beforeend', make.edit(L.edits[Math.floor(r() * L.edits.length)]));
+
+    const tags = [...new Set([lang, ...shuffle(L.tags, r).slice(0, 2), ...pageTags])].slice(0, 5);
+    return { body: box.innerHTML, tags };
+  }
+
+  /* Made-up title from data/questions.js: the first one not already posted, cycling when all are used. */
+  function nextTitle() {
+    const list = D.askTitles || [];
+    if (!list.length) return 'How do I fix this?';
+    const used = new Set(SO.userQuestions().map((q) => q.title));
+    return list.find((t) => !used.has(t)) || list[SO.userQuestions().length % list.length];
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const raw = input.value.trim();
+    if (!raw) { showError('Paste a link or some text.'); input.focus(); return; }
+    /* A single http(s) link with nothing else around it is fetched; anything else is text. */
+    let url = null;
+    if (/^https?:\/\/\S+$/i.test(raw)) { try { url = new URL(raw); } catch (e2) { url = null; } }
+    if (!url && raw.replace(/\s+/g, ' ').length < 20) { showError('Text must be at least 20 characters.'); input.focus(); return; }
+    showError('');
+    btn.disabled = true;
+    btn.textContent = 'Posting…';
+    try {
+      let got;
+      if (url) {
+        const se = seQuestion(url);
+        got = se ? await fromStackExchange(se) : await fromPage(url);
+        const src = document.createElement('div');
+        src.innerHTML = got.body;
+        if (src.textContent.replace(/\s+/g, ' ').trim().length < 20) throw new Error('Couldn’t find any text on that page.');
+      } else {
+        got = { body: SO.formatBody(raw), tags: [] };
+      }
+      const seedKey = url ? url.href.split('?')[0] : raw;
+      const seed = strHash(seedKey + '#' + SO.userQuestions().length);
+      const peppered = window.SO_PEPPER ? pepper(got.body, got.tags, seed) : got;
+      const tmp = document.createElement('div');
+      tmp.innerHTML = peppered.body;
+      const plain = tmp.textContent.replace(/\s+/g, ' ').trim();
+      SO.saveQuestion({
+        id: 79842400 + SO.userQuestions().length + 1,
+        title: nextTitle(),
+        votes: 0, answers: 0, views: 1,
+        bounty: D.askBounty,
+        tags: peppered.tags,
+        user: D.asker,
+        asked: 'just now', askedAbs: absNow(),
+        excerpt: plain.length > 280 ? plain.slice(0, 277) + '...' : plain,
+        body: peppered.body,
+        comments: [], answerList: [],
+        source: url ? tidyUrl(url).href : null
+      });
+      location.href = 'index.html';
+    } catch (ex) {
+      showError(ex.message === 'Failed to fetch' ? 'Could not reach that site. Check your internet connection.' : ex.message);
+      btn.disabled = false;
+      btn.textContent = 'Post your question';
+    }
+  });
+
+  /* Ctrl/Cmd+Enter posts from the text box. */
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) form.requestSubmit();
+  });
+
+  SO.wire();
+})();
+</script>
+</body>
+</html>

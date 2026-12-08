@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="Mock-up made for a video. Not affiliated with Stack Overflow or Stack Exchange.">
+<title>Newest Questions - Stack Overflow</title>
+<link rel="stylesheet" href="assets/css/site.css">
+<script src="assets/js/icons.js"></script>
+<script src="data/questions.js"></script>
+<script src="assets/js/layout.js"></script>
+</head>
+<body>
+<script>document.write(SO.topbar());</script>
+<div class="container">
+  <script>document.write(SO.leftNav('questions'));</script>
+  <div id="content">
+    <div id="mainbar">
+      <div class="headline">
+        <h1 id="page-title">Newest Questions</h1>
+        <a class="s-btn s-btn__primary s-btn__lg" href="ask.html">Ask Question</a>
+      </div>
+      <div class="subhead">
+        <div class="count" id="count"></div>
+        <div class="subhead--right">
+          <div class="seg" id="tabs">
+            <button data-tab="newest" class="is-selected">Newest</button>
+            <button data-tab="active">Active</button>
+            <button data-tab="bountied">Bountied <span class="badge" id="bounty-count">1</span></button>
+            <button data-tab="unanswered">Unanswered</button>
+            <button data-tab="more">More <svg class="svg-icon" width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M2 4h8L6 8.5z"/></svg></button>
+          </div>
+          <a class="s-btn filter-btn" href="#">
+            <svg class="svg-icon" width="16" height="16" viewBox="0 0 16 16" fill="currentColor"><rect x="1" y="3" width="14" height="1.6" rx=".8"/><rect x="3.5" y="7.2" width="9" height="1.6" rx=".8"/><rect x="6" y="11.4" width="4" height="1.6" rx=".8"/></svg>
+            Filter
+          </a>
+        </div>
+      </div>
+      <div id="questions"></div>
+      <div class="no-results" id="no-results">We couldn't find anything matching your search.</div>
+      <div class="pager">
+        <div class="pages">
+          <span class="cur">1</span><a href="#">2</a><a href="#">3</a><a href="#">4</a><a href="#">5</a>
+          <span class="dots">…</span><a href="#">1608991</a><a href="#">Next</a>
+        </div>
+        <div class="pages">
+          <a href="#">15</a><span class="cur">30</span><a href="#">50</a><span class="dots" style="padding-left:4px">per page</span>
+        </div>
+      </div>
+    </div>
+    <div id="sidebar"><script>document.write(SO.rightSidebar());</script></div>
+  </div>
+</div>
+<script>document.write(SO.footer());</script>
+
+<script>
+(function () {
+  const D = SO_DATA, { icon, esc, fmt, avatar } = SO;
+  const list = document.getElementById('questions');
+
+  function plural(n, one, many) { return `${n === 1 ? one : many}`; }
+
+  function summary(q) {
+    const answersCls = q.accepted ? 'has-accepted' : q.answers > 0 ? 'has-answers' : '';
+    return `
+<div class="s-post-summary" data-id="${q.id}">
+  <div class="s-post-summary--stats">
+    <div class="s-post-summary--stats-item votes"><span class="num">${q.votes}</span> ${plural(q.votes, 'vote', 'votes')}</div>
+    <div class="s-post-summary--stats-item ${answersCls}">${q.accepted ? icon('Check') : ''}<span class="num">${q.answers}</span> ${plural(q.answers, 'answer', 'answers')}</div>
+    <div class="s-post-summary--stats-item"><span class="num">${fmt(q.views)}</span> ${plural(q.views, 'view', 'views')}</div>
+    ${q.bounty ? `<div class="s-post-summary--stats-item bounty">+${q.bounty}</div>` : ''}
+  </div>
+  <div class="s-post-summary--content">
+    <h3 class="s-post-summary--content-title"><a href="question.html?id=${q.id}">${esc(q.title)}${q.closed ? ' [closed]' : ''}</a></h3>
+    <div class="s-post-summary--content-excerpt">${esc(q.excerpt)}</div>
+    <div class="s-post-summary--meta">
+      <div class="s-post-summary--meta-tags">
+        ${q.type ? `<a class="s-tag is-type" href="#">${icon('HelpFill')}${esc(q.type)}</a>` : ''}
+        ${q.tags.map((t) => `<a class="s-tag" href="index.html?q=${encodeURIComponent('[' + t + ']')}">${esc(t)}</a>`).join('')}
+      </div>
+      <div class="s-user-card">
+        <a href="#">${avatar(q.user.avatar, 16)}</a>
+        <a class="name" href="#">${esc(q.user.name)}</a>
+        <span class="rep">${fmt(q.user.rep)}</span>
+        <span class="time"><a href="question.html?id=${q.id}" title="${esc(q.askedAbs)}">asked ${esc(q.asked)}</a></span>
+      </div>
+    </div>
+  </div>
+</div>`;
+  }
+
+  function adRow() {
+    const A = D.ad;
+    const cloud = `<svg width="34" height="20" viewBox="0 0 34 20"><path d="M27 18H6.5a5.5 5.5 0 0 1-.6-11A8 8 0 0 1 21 5.3 6.4 6.4 0 0 1 27 18Z" fill="#f38020"/><path d="M27.5 18H20a4 4 0 0 1 3.9-4.8c.4-3 3-5 5.8-4.4A4.6 4.6 0 0 1 27.5 18Z" fill="#fbae40"/></svg>`;
+    return `
+<div class="s-post-summary ad-row" data-ad>
+  <div class="ad-left">${cloud}<span>Ad</span></div>
+  <div class="s-post-summary--content">
+    <div class="ad-top"><span>Sponsored <b>${esc(A.sponsor)}</b></span><span class="ad-icons">${icon('Info')}${icon('MoreV')}</span></div>
+    <h3 class="s-post-summary--content-title"><a href="#">${esc(A.title)}</a></h3>
+    <p class="ad-text">${esc(A.text)} <a href="#">${esc(A.cta)}</a></p>
+    <div class="ad-report"><a href="#">Report this ad</a></div>
+  </div>
+</div>`;
+  }
+
+  if (new URLSearchParams(location.search).has('reset')) { SO.clearQuestions(); history.replaceState(null, '', 'index.html'); }
+  const all = SO.allQuestions();
+  const qs = all.filter((q) => !q.ad);
+  const adIndex = all.findIndex((q) => q.ad);
+
+  function render(items, withAd) {
+    let html = items.map(summary);
+    if (withAd && adIndex >= 0 && html.length >= adIndex) html.splice(adIndex, 0, adRow());
+    list.innerHTML = html.join('');
+    document.getElementById('no-results').style.display = items.length ? 'none' : 'block';
+  }
+
+  let tab = 'newest';
+  function view(query) {
+    const title = document.getElementById('page-title');
+    const count = document.getElementById('count');
+    if (query) {
+      const tagMatch = query.match(/^\[(.+)\]$/);
+      const needle = query.toLowerCase();
+      const items = qs.filter((q) => tagMatch
+        ? q.tags.includes(tagMatch[1].toLowerCase())
+        : (q.title + ' ' + q.excerpt + ' ' + q.tags.join(' ')).toLowerCase().includes(needle));
+      title.textContent = tagMatch ? `Questions tagged [${tagMatch[1]}]` : 'Search Results';
+      document.title = (tagMatch ? `Newest '${tagMatch[1]}' Questions` : `Search Results - '${query}'`) + ' - Stack Overflow';
+      count.textContent = `${fmt(items.length)} ${items.length === 1 ? 'result' : 'results'}`;
+      render(items, false);
+      return;
+    }
+    title.textContent = { newest: 'Newest Questions', active: 'Active Questions', bountied: 'Bountied Questions', unanswered: 'Unanswered Questions', more: 'Newest Questions' }[tab];
+    document.title = title.textContent + ' - Stack Overflow';
+    let items = qs;
+    if (tab === 'active') items = [...qs].sort((a, b) => b.answers - a.answers || b.views - a.views);
+    if (tab === 'bountied') items = qs.filter((q) => q.bounty);
+    if (tab === 'unanswered') items = qs.filter((q) => q.answers === 0);
+    count.textContent = tab === 'newest' || tab === 'more'
+      ? `${D.totalQuestions} questions`
+      : `${fmt(items.length)} ${items.length === 1 ? 'question' : 'questions'}`;
+    render(items, tab === 'newest' || tab === 'more');
+  }
+
+  const bountyCount = qs.filter((q) => q.bounty).length;
+  const badge = document.getElementById('bounty-count');
+  badge.textContent = bountyCount;
+  badge.style.display = bountyCount ? '' : 'none';
+  document.getElementById('tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('is-selected', x === b));
+    tab = b.dataset.tab;
+    const input = document.querySelector('#search input');
+    input.value = '';
+    history.replaceState(null, '', 'index.html');
+    view('');
+  });
+
+  window.SO_onSearch = (q) => {
+    history.replaceState(null, '', 'index.html' + (q ? '?q=' + encodeURIComponent(q) : ''));
+    view(q);
+    window.scrollTo({ top: 0 });
+  };
+
+  view(new URLSearchParams(location.search).get('q') || '');
+  SO.wire();
+})();
+</script>
+</body>
+</html>
